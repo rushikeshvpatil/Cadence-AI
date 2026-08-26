@@ -1,6 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from app.config import settings
+from app.api.upload import router as upload_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -16,6 +18,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount uploaded files directory for audio playback
+if settings.UPLOAD_DIR.exists():
+    app.mount("/uploads", StaticFiles(directory=str(settings.UPLOAD_DIR)), name="uploads")
+
+# Include API Routers
+app.include_router(upload_router)
 
 @app.get("/")
 async def root():
