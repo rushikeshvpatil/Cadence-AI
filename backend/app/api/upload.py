@@ -13,6 +13,7 @@ from app.models.schemas import (
     MeetingDetails,
 )
 from app.services.audio_processor import AudioProcessor
+from app.services.transcription import TranscriptionService
 
 router = APIRouter(prefix="/api", tags=["Audio & Jobs"])
 
@@ -27,7 +28,9 @@ def process_audio_pipeline(job_id: str, meeting_id: str, raw_audio_path: Path):
     """
     Background worker function executing the full audio pipeline.
     Step 1: Normalization to 16kHz Mono WAV.
-    (Step 2 STT, Step 3 Diarization, and Step 4 MOM will plug in here seamlessly).
+    Step 2: Speech-to-Text Transcription with Faster-Whisper / Groq.
+    Step 3: PyAnnote Diarization & Alignment (Phase 3).
+    Step 4: LLM Structured MOM Extraction (Phase 4).
     """
     job = jobs_db.get(job_id)
     meeting = meetings_db.get(meeting_id)
@@ -44,14 +47,24 @@ def process_audio_pipeline(job_id: str, meeting_id: str, raw_audio_path: Path):
         norm_result = AudioProcessor.normalize_to_wav(raw_audio_path, normalized_wav_path)
 
         meeting.duration_seconds = norm_result["duration_seconds"]
-        job.progress_percentage = 30
-        job.message = "Audio normalized successfully. Ready for transcription."
+        job.progress_percentage = 35
+        job.message = "Audio normalized. Starting speech transcription..."
 
-        # In Phase 2 & 3: We will call Transcription & Diarization here!
-        # For Phase 1: Mark pipeline as COMPLETED (or ready for STT)
+        # Step 2: Speech Transcription (Phase 2)
+        job.status = JobStatus.TRANSCRIBING
+        job.progress_percentage = 40
+
+        transcription_result = TranscriptionService.transcribe(normalized_wav_path)
+        meeting.transcript = transcription_result["segments"]
+        
+        job.progress_percentage = 70
+        job.message = f"Transcribed {len(meeting.transcript)} segments ({transcription_result.get('language', 'en')})."
+
+        # Phase 3 & 4 will plug in here (Diarization & MOM Generation)
+        # Mark as COMPLETED for current milestone
         job.status = JobStatus.COMPLETED
         job.progress_percentage = 100
-        job.message = "Audio ingestion and normalization completed successfully."
+        job.message = "Audio transcribed successfully."
         job.completed_at = datetime.utcnow()
         meeting.status = JobStatus.COMPLETED
 
