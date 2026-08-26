@@ -14,6 +14,15 @@ from app.models.schemas import (
     MeetingDetails,
     MeetingMOM,
 )
+from app.models.database import (
+    save_job,
+    get_job,
+    save_meeting,
+    get_meeting as db_get_meeting,
+    list_meetings as db_list_meetings,
+    rename_speaker_in_db,
+    update_mom_in_db,
+)
 from app.services.audio_processor import AudioProcessor
 from app.services.transcription import TranscriptionService
 from app.services.diarization import DiarizationService
@@ -22,24 +31,20 @@ from app.services.mom_extractor import MOMExtractorService
 
 router = APIRouter(prefix="/api", tags=["Audio, Diarization & MOM"])
 
-# In-memory stores (persisted to SQLite/JSON in production)
-jobs_db: Dict[str, JobResponse] = {}
-meetings_db: Dict[str, MeetingDetails] = {}
-
 ALLOWED_EXTENSIONS = {".mp3", ".wav", ".m4a", ".webm", ".ogg", ".flac"}
 
 
 def process_audio_pipeline(job_id: str, meeting_id: str, raw_audio_path: Path):
     """
-    End-to-End Background Pipeline:
+    End-to-End Background Pipeline with Persistent SQLite State:
     1. Normalization -> 16kHz Mono WAV
-    2. Transcription -> Faster-Whisper / Groq
-    3. Diarization -> PyAnnote Speaker Clustering
+    2. Transcription -> Faster-Whisper
+    3. Diarization -> PyAnnote Community-1
     4. Alignment -> Temporal Overlap Alignment
-    5. Extraction -> LLM Structured MOM (Llama 3.3 / Pydantic)
+    5. Extraction -> LLM Structured MOM (Groq / Pydantic)
     """
-    job = jobs_db.get(job_id)
-    meeting = meetings_db.get(meeting_id)
+    job = get_job(job_id)
+    meeting = db_get_meeting(meeting_id)
     if not job or not meeting:
         return
 
@@ -48,34 +53,40 @@ def process_audio_pipeline(job_id: str, meeting_id: str, raw_audio_path: Path):
         job.status = JobStatus.NORMALIZING
         job.progress_percentage = 15
         job.message = "Normalizing audio format to 16kHz Mono WAV..."
+        save_job(job)
 
         normalized_wav_path = settings.TEMP_DIR / f"{meeting_id}_16k.wav"
         norm_result = AudioProcessor.normalize_to_wav(raw_audio_path, normalized_wav_path)
         meeting.duration_seconds = norm_result["duration_seconds"]
+        save_meeting(meeting)
 
-        # Step 2: Speech-to-Text Transcription
+        # Step 2: Speech-to-Text Transcription (Faster-Whisper)
         job.status = JobStatus.TRANSCRIBING
         job.progress_percentage = 35
         job.message = "Transcribing speech with millisecond timestamps..."
+        save_job(job)
 
         transcription_result = TranscriptionService.transcribe(normalized_wav_path)
         raw_segments = transcription_result["segments"]
 
-        # Step 3: Speaker Diarization
+        # Step 3: Speaker Diarization (PyAnnote Community-1)
         job.status = JobStatus.DIARIZING
         job.progress_percentage = 60
-        job.message = "Running acoustic speaker diarization..."
+        job.message = "Running PyAnnote Community-1 speaker diarization..."
+        save_job(job)
 
         speaker_turns = DiarizationService.diarize(normalized_wav_path)
 
         # Step 4: Timestamp Alignment
         aligned_segments = AlignmentEngine.align_segments(raw_segments, speaker_turns)
         meeting.transcript = aligned_segments
+        save_meeting(meeting)
 
-        # Step 5: LLM Structured MOM Extraction
+        # Step 5: LLM Structured MOM Extraction (Groq)
         job.status = JobStatus.GENERATING_MOM
         job.progress_percentage = 80
         job.message = "Synthesizing structured Minutes of Meeting (MOM)..."
+        save_job(job)
 
         mom_output = MOMExtractorService.extract_mom(aligned_segments, meeting.title)
         meeting.mom = mom_output
@@ -87,12 +98,18 @@ def process_audio_pipeline(job_id: str, meeting_id: str, raw_audio_path: Path):
         job.completed_at = datetime.utcnow()
         meeting.status = JobStatus.COMPLETED
 
+        save_job(job)
+        save_meeting(meeting)
+
     except Exception as e:
         job.status = JobStatus.FAILED
         job.progress_percentage = 0
         job.error = str(e)
         job.message = f"Pipeline execution failed: {str(e)}"
+        save_job(job)
+
         meeting.status = JobStatus.FAILED
+        save_meeting(meeting)
 
 
 @router.post("/upload", response_model=MeetingUploadResponse, status_code=status.HTTP_202_ACCEPTED)
@@ -101,7 +118,7 @@ async def upload_audio(
     file: UploadFile = File(...)
 ):
     """
-    Upload an audio file (.mp3, .wav, .m4a, .webm, .ogg) for asynchronous processing.
+    Upload an audio file (.mp3, .wav, .m4a, .webm, .ogg) for asynchronous processing with SQLite persistence.
     """
     file_ext = Path(file.filename).suffix.lower()
     if file_ext not in ALLOWED_EXTENSIONS:
@@ -132,7 +149,7 @@ async def upload_audio(
         progress_percentage=5,
         message="Audio received. Queued for processing."
     )
-    jobs_db[job_id] = job
+    save_job(job)
 
     clean_title = Path(file.filename).stem.replace("_", " ").replace("-", " ").title()
     meeting = MeetingDetails(
@@ -142,7 +159,7 @@ async def upload_audio(
         audio_url=f"/uploads/{saved_filename}",
         status=JobStatus.QUEUED
     )
-    meetings_db[meeting_id] = meeting
+    save_meeting(meeting)
 
     # Dispatch background worker
     background_tasks.add_task(process_audio_pipeline, job_id, meeting_id, saved_filepath)
@@ -159,9 +176,9 @@ async def upload_audio(
 @router.get("/jobs/{job_id}", response_model=JobResponse)
 async def get_job_status(job_id: str):
     """
-    Poll the current processing status and progress percentage of an audio job.
+    Poll the current processing status and progress percentage from SQLite.
     """
-    job = jobs_db.get(job_id)
+    job = get_job(job_id)
     if not job:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -171,11 +188,11 @@ async def get_job_status(job_id: str):
 
 
 @router.get("/meetings/{meeting_id}", response_model=MeetingDetails)
-async def get_meeting(meeting_id: str):
+async def get_meeting_endpoint(meeting_id: str):
     """
-    Fetch meeting details, diarized transcript, and generated MOM.
+    Fetch meeting details, diarized transcript, and generated MOM from SQLite.
     """
-    meeting = meetings_db.get(meeting_id)
+    meeting = db_get_meeting(meeting_id)
     if not meeting:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -185,11 +202,11 @@ async def get_meeting(meeting_id: str):
 
 
 @router.get("/meetings", response_model=List[MeetingDetails])
-async def list_meetings():
+async def list_meetings_endpoint():
     """
-    List all processed meetings in reverse chronological order.
+    List all processed meetings from SQLite in reverse chronological order.
     """
-    return sorted(meetings_db.values(), key=lambda m: m.created_at, reverse=True)
+    return db_list_meetings()
 
 
 class RenameSpeakerRequest(BaseModel):
@@ -198,35 +215,28 @@ class RenameSpeakerRequest(BaseModel):
 
 
 @router.post("/meetings/{meeting_id}/rename-speaker", response_model=MeetingDetails)
-async def rename_speaker(meeting_id: str, request: RenameSpeakerRequest):
+async def rename_speaker_endpoint(meeting_id: str, request: RenameSpeakerRequest):
     """
-    Relabel a speaker (e.g., 'Speaker 0' -> 'Rahul') across the entire transcript.
+    Relabel a speaker across the transcript and persist in SQLite.
     """
-    meeting = meetings_db.get(meeting_id)
-    if not meeting:
+    updated_meeting = rename_speaker_in_db(meeting_id, request.old_speaker, request.new_speaker)
+    if not updated_meeting:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Meeting '{meeting_id}' not found"
         )
-
-    for seg in meeting.transcript:
-        if seg.speaker == request.old_speaker:
-            seg.speaker = request.new_speaker
-
-    return meeting
+    return updated_meeting
 
 
 @router.put("/meetings/{meeting_id}/mom", response_model=MeetingDetails)
-async def update_meeting_mom(meeting_id: str, updated_mom: MeetingMOM):
+async def update_meeting_mom_endpoint(meeting_id: str, updated_mom: MeetingMOM):
     """
-    Save user edits to the Meeting MOM (e.g. checked action items, refined summary).
+    Save user edits to the Meeting MOM in SQLite.
     """
-    meeting = meetings_db.get(meeting_id)
-    if not meeting:
+    updated_meeting = update_mom_in_db(meeting_id, updated_mom)
+    if not updated_meeting:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Meeting '{meeting_id}' not found"
         )
-
-    meeting.mom = updated_mom
-    return meeting
+    return updated_meeting

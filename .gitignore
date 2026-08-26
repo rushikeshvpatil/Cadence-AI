@@ -37,6 +37,12 @@ venv.bak/
 .env.test.local
 .env.production.local
 
+# Databases & SQLite
+*.db
+*.sqlite
+*.sqlite3
+cadence.db
+
 # Node.js & Next.js
 node_modules/
 npm-debug.log*
