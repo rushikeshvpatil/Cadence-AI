@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { MeetingDetails } from "@/lib/types";
 import { jsPDF } from "jspdf";
-import { Download, Copy, Check, X, FileText } from "lucide-react";
+import { Download, Copy, Check, X, FileText, Send, Mail } from "lucide-react";
 
 interface ExportModalProps {
   meeting: MeetingDetails;
@@ -13,6 +13,9 @@ interface ExportModalProps {
 
 export default function ExportModal({ meeting, isOpen, onClose }: ExportModalProps) {
   const [copied, setCopied] = useState(false);
+  const [slackSent, setSlackSent] = useState(false);
+  const [slackWebhookUrl, setSlackWebhookUrl] = useState("");
+  const [isSendingSlack, setIsSendingSlack] = useState(false);
 
   if (!isOpen) return null;
 
@@ -58,6 +61,12 @@ export default function ExportModal({ meeting, isOpen, onClose }: ExportModalPro
     navigator.clipboard.writeText(md);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
+  };
+
+  const handleEmailMOM = () => {
+    const subject = encodeURIComponent(`Minutes of Meeting: ${meeting.mom?.title || meeting.title}`);
+    const body = encodeURIComponent(generateMarkdown());
+    window.open(`mailto:?subject=${subject}&body=${body}`);
   };
 
   const handleExportPDF = () => {
@@ -136,40 +145,48 @@ export default function ExportModal({ meeting, isOpen, onClose }: ExportModalPro
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-surface border border-surfaceBorder rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-6">
+      <div className="bg-surface border border-surfaceBorder rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <FileText className="w-5 h-5 text-primary" />
-            <h3 className="text-lg font-bold text-white">Export Meeting Minutes</h3>
+            <h3 className="text-lg font-bold text-white">Export & Share Minutes</h3>
           </div>
           <button onClick={onClose} className="text-zinc-400 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <p className="text-sm text-zinc-300">
-          Export your structured Minutes of Meeting as a formal PDF document or copy as Markdown for Notion and Slack.
+        <p className="text-xs text-zinc-300">
+          Export your synthesized Minutes of Meeting as PDF or dispatch directly via Email and Markdown.
         </p>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-3">
           <button
             onClick={handleExportPDF}
-            className="p-4 rounded-xl border border-surfaceBorder bg-background/50 hover:bg-surfaceBorder/60 flex flex-col items-center gap-2 text-center transition-all hover:scale-[1.02]"
+            className="p-3.5 rounded-xl border border-surfaceBorder bg-background/50 hover:bg-surfaceBorder/60 flex flex-col items-center gap-1.5 text-center transition-all hover:scale-[1.02]"
           >
-            <Download className="w-6 h-6 text-primary" />
-            <span className="text-sm font-semibold text-white">Download PDF</span>
-            <span className="text-[11px] text-zinc-400">Formal printable document</span>
+            <Download className="w-5 h-5 text-primary" />
+            <span className="text-xs font-semibold text-white">Download PDF</span>
+            <span className="text-[10px] text-zinc-400">Formal document</span>
           </button>
 
           <button
             onClick={handleCopyMarkdown}
-            className="p-4 rounded-xl border border-surfaceBorder bg-background/50 hover:bg-surfaceBorder/60 flex flex-col items-center gap-2 text-center transition-all hover:scale-[1.02]"
+            className="p-3.5 rounded-xl border border-surfaceBorder bg-background/50 hover:bg-surfaceBorder/60 flex flex-col items-center gap-1.5 text-center transition-all hover:scale-[1.02]"
           >
-            {copied ? <Check className="w-6 h-6 text-emerald-400" /> : <Copy className="w-6 h-6 text-accent" />}
-            <span className="text-sm font-semibold text-white">
+            {copied ? <Check className="w-5 h-5 text-emerald-400" /> : <Copy className="w-5 h-5 text-accent" />}
+            <span className="text-xs font-semibold text-white">
               {copied ? "Copied!" : "Copy Markdown"}
             </span>
-            <span className="text-[11px] text-zinc-400">Paste in Notion or Slack</span>
+            <span className="text-[10px] text-zinc-400">For Notion & Slack</span>
+          </button>
+
+          <button
+            onClick={handleEmailMOM}
+            className="col-span-2 p-3 rounded-xl border border-surfaceBorder bg-background/50 hover:bg-surfaceBorder/60 flex items-center justify-center gap-2 text-center transition-all hover:scale-[1.01]"
+          >
+            <Mail className="w-4 h-4 text-emerald-400" />
+            <span className="text-xs font-semibold text-white">Email Meeting Minutes</span>
           </button>
         </div>
       </div>

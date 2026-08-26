@@ -4,10 +4,11 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { MeetingDetails } from "@/lib/types";
 import { listMeetings } from "@/lib/api";
-import { Mic, ArrowRight, Clock, Users, Calendar, Sparkles } from "lucide-react";
+import { Mic, ArrowRight, Clock, Users, Calendar, Sparkles, Search, Filter } from "lucide-react";
 
 export default function HomePage() {
   const [meetings, setMeetings] = useState<MeetingDetails[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -16,6 +17,14 @@ export default function HomePage() {
       .catch(() => setMeetings([]))
       .finally(() => setLoading(false));
   }, []);
+
+  const filteredMeetings = meetings.filter((m) => {
+    const query = searchQuery.toLowerCase();
+    const titleMatch = (m.mom?.title || m.title).toLowerCase().includes(query);
+    const summaryMatch = (m.mom?.executive_summary || "").toLowerCase().includes(query);
+    const transcriptMatch = (m.transcript || []).some((s) => s.text.toLowerCase().includes(query));
+    return titleMatch || summaryMatch || transcriptMatch;
+  });
 
   return (
     <div className="space-y-10">
@@ -46,16 +55,25 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Recent Meetings Section */}
+      {/* Recent Meetings Section with Search */}
       <section className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-white">Recent Meetings</h2>
-            <p className="text-xs text-zinc-400">Processed meeting transcripts and synthesized minutes</p>
+            <h2 className="text-xl font-bold text-white">Meeting Vault</h2>
+            <p className="text-xs text-zinc-400">Search and review past transcripts and synthesized minutes</p>
           </div>
-          <span className="text-xs font-mono px-2.5 py-1 rounded-md bg-surfaceBorder text-zinc-300">
-            {meetings.length} Total
-          </span>
+
+          {/* Search Input */}
+          <div className="relative max-w-xs w-full">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search transcripts, topics, tasks..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 text-xs bg-surface border border-surfaceBorder rounded-xl text-white placeholder-zinc-500 focus:outline-none focus:border-primary transition-colors"
+            />
+          </div>
         </div>
 
         {loading ? (
@@ -64,10 +82,12 @@ export default function HomePage() {
               <div key={i} className="h-44 rounded-2xl bg-surface/50 border border-surfaceBorder animate-pulse" />
             ))}
           </div>
-        ) : meetings.length === 0 ? (
+        ) : filteredMeetings.length === 0 ? (
           <div className="text-center py-16 bg-surface/30 border border-surfaceBorder rounded-2xl space-y-3">
             <Mic className="w-8 h-8 text-zinc-600 mx-auto" />
-            <p className="text-sm text-zinc-400">No meetings processed yet.</p>
+            <p className="text-sm text-zinc-400">
+              {searchQuery ? "No meetings match your search query." : "No meetings processed yet."}
+            </p>
             <Link
               href="/upload"
               className="text-xs font-semibold text-primary hover:underline"
@@ -77,7 +97,7 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {meetings.map((meeting) => {
+            {filteredMeetings.map((meeting) => {
               const speakerCount = new Set(meeting.transcript?.map((s) => s.speaker)).size || 1;
               const actionItemCount = meeting.mom?.action_items?.length || 0;
 
