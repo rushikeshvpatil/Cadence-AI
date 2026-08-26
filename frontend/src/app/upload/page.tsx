@@ -3,11 +3,12 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { uploadAudioFile, getJobStatus } from "@/lib/api";
-import { Upload, Mic, Square, Play, AlertCircle, Loader2, CheckCircle2, FileAudio } from "lucide-react";
+import { Mic, Square, Upload, FileAudio, AlertCircle, ArrowLeft, Check, Sparkles } from "lucide-react";
+import Link from "next/link";
 
 export default function UploadPage() {
   const router = useRouter();
-  const [activeMode, setActiveMode] = useState<"upload" | "record">("upload");
+  const [activeMode, setActiveMode] = useState<"record" | "upload">("record");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [jobProgress, setJobProgress] = useState(0);
@@ -48,7 +49,7 @@ export default function UploadPage() {
 
       recorder.onstop = () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-        const recordedFile = new File([audioBlob], `live_meeting_${Date.now()}.webm`, { type: "audio/webm" });
+        const recordedFile = new File([audioBlob], `recorded_conversation_${Date.now()}.webm`, { type: "audio/webm" });
         setSelectedFile(recordedFile);
         stream.getTracks().forEach((track) => track.stop());
       };
@@ -62,7 +63,7 @@ export default function UploadPage() {
         setRecordDuration((prev) => prev + 1);
       }, 1000);
     } catch (err) {
-      setError("Microphone access denied or not available in browser.");
+      setError("Microphone permission was not granted in your browser.");
     }
   };
 
@@ -85,11 +86,11 @@ export default function UploadPage() {
           clearInterval(interval);
           setTimeout(() => {
             router.push(`/meeting/${meetingId}`);
-          }, 1000);
+          }, 600);
         } else if (job.status === "FAILED") {
           clearInterval(interval);
           setIsUploading(false);
-          setError(job.error || "Audio processing pipeline failed.");
+          setError(job.error || "Audio processing pipeline encountered an issue.");
         }
       } catch (err) {
         clearInterval(interval);
@@ -106,13 +107,13 @@ export default function UploadPage() {
       setIsUploading(true);
       setError(null);
       setJobProgress(5);
-      setJobMessage("Uploading audio file to server...");
+      setJobMessage("Uploading audio to processing server...");
 
       const response = await uploadAudioFile(selectedFile);
       pollJobStatus(response.job_id, response.meeting_id);
     } catch (err: any) {
       setIsUploading(false);
-      setError(err.message || "Upload failed");
+      setError(err.message || "Upload failed.");
     }
   };
 
@@ -123,66 +124,148 @@ export default function UploadPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Process New Meeting</h1>
-        <p className="text-sm text-zinc-400">
-          Upload an existing audio recording or record a live discussion directly.
+    <div className="max-w-lg mx-auto space-y-8 py-6 font-sans">
+      {/* Back Link & Header */}
+      <div className="space-y-1.5">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1 text-xs text-textSubtle hover:text-textMain transition-colors font-mono"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Conversations</span>
+        </Link>
+        <h1 className="text-2xl sm:text-3xl font-bold text-textMain">
+          Record a conversation
+        </h1>
+        <p className="text-xs sm:text-sm text-textMuted font-sans">
+          Capture live audio through your microphone or import an existing audio file.
         </p>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-sm flex items-center gap-2.5">
-          <AlertCircle className="w-5 h-5 shrink-0" />
+        <div className="p-3.5 rounded-xl bg-accentRose/10 border border-accentRose/20 text-accentRose text-xs flex items-center gap-2.5">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Mode Switcher */}
-      <div className="grid grid-cols-2 p-1 bg-surface border border-surfaceBorder rounded-2xl">
+      <div className="flex p-1 bg-surfaceApp border border-borderApp rounded-xl text-xs font-sans shadow-sm">
         <button
-          onClick={() => { setActiveMode("upload"); setSelectedFile(null); }}
-          className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
-            activeMode === "upload"
-              ? "bg-primary text-white shadow-md shadow-primary/30"
-              : "text-zinc-400 hover:text-white"
+          onClick={() => { setActiveMode("record"); setSelectedFile(null); }}
+          className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition-all ${
+            activeMode === "record"
+              ? "bg-surfaceRaised text-textMain font-semibold shadow-sm"
+              : "text-textMuted hover:text-textMain"
           }`}
         >
-          <Upload className="w-4 h-4" />
-          <span>File Upload</span>
+          <Mic className="w-3.5 h-3.5 text-accentRose" />
+          <span>Live Studio</span>
         </button>
 
         <button
-          onClick={() => { setActiveMode("record"); setSelectedFile(null); }}
-          className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
-            activeMode === "record"
-              ? "bg-primary text-white shadow-md shadow-primary/30"
-              : "text-zinc-400 hover:text-white"
+          onClick={() => { setActiveMode("upload"); setSelectedFile(null); }}
+          className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition-all ${
+            activeMode === "upload"
+              ? "bg-surfaceRaised text-textMain font-semibold shadow-sm"
+              : "text-textMuted hover:text-textMain"
           }`}
         >
-          <Mic className="w-4 h-4" />
-          <span>Live Record</span>
+          <Upload className="w-3.5 h-3.5 text-accentAmber" />
+          <span>File Import</span>
         </button>
       </div>
 
-      {/* Mode 1: File Upload */}
+      {/* Studio Mode: Live Recording */}
+      {activeMode === "record" && !isUploading && (
+        <div className="p-8 sm:p-10 rounded-2xl bg-surfaceApp border border-borderApp space-y-8 text-center shadow-sm">
+          {/* Status */}
+          <div className="flex items-center justify-center gap-2">
+            <span
+              className={`w-2.5 h-2.5 rounded-full ${
+                isRecording ? "bg-accentRose animate-ping" : "bg-textSubtle"
+              }`}
+            />
+            <span className="text-[10px] font-mono uppercase tracking-widest text-textSubtle">
+              {isRecording ? "Capturing Spoken Dialogue" : "Studio Standby"}
+            </span>
+          </div>
+
+          {/* Timecode */}
+          <div className="space-y-1">
+            <div className="font-mono text-5xl sm:text-6xl font-light text-textMain tracking-tight">
+              {formatSeconds(recordDuration)}
+            </div>
+            <p className="text-xs text-textMuted font-sans">
+              {isRecording ? "Microphone active. Speak naturally..." : "Press record when your discussion begins."}
+            </p>
+          </div>
+
+          {/* Animated soundwave bars when recording */}
+          {isRecording && (
+            <div className="flex items-center justify-center gap-1.5 h-8">
+              {[40, 75, 95, 60, 30, 85, 100, 50, 80, 45, 90, 65, 35, 70, 50].map((h, i) => (
+                <span
+                  key={i}
+                  className="w-1 bg-accentRose rounded-full animate-pulse"
+                  style={{
+                    height: `${h}%`,
+                    animationDelay: `${(i * 0.08).toFixed(2)}s`,
+                    animationDuration: "0.7s",
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Action Button */}
+          <div className="flex justify-center">
+            {isRecording ? (
+              <button
+                onClick={stopLiveRecording}
+                className="flex items-center gap-2 px-6 py-3 rounded-xl bg-accentRose hover:bg-rose-700 text-white font-semibold text-xs shadow-sm transition-all hover:scale-105"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+                <span>Finish & Synthesize</span>
+              </button>
+            ) : (
+              <button
+                onClick={startLiveRecording}
+                className="flex items-center gap-2 px-6 py-3 rounded-xl bg-surfaceRaised border border-borderApp hover:border-borderHover text-textMain font-semibold text-xs transition-all shadow-sm hover:scale-105"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-accentRose" />
+                <span>Start Recording</span>
+              </button>
+            )}
+          </div>
+
+          {selectedFile && !isRecording && (
+            <div className="p-3 rounded-xl bg-accentSage/10 border border-accentSage/20 text-xs text-accentSage flex items-center justify-center gap-2 font-mono">
+              <Check className="w-3.5 h-3.5" />
+              <span>Captured ({formatSeconds(recordDuration)})</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Ingestion Mode: File Upload */}
       {activeMode === "upload" && !isUploading && (
-        <div className="border-2 border-dashed border-surfaceBorder hover:border-primary/50 bg-surface/40 rounded-3xl p-10 text-center space-y-4 transition-all">
-          <div className="w-14 h-14 rounded-2xl bg-surfaceBorder flex items-center justify-center mx-auto text-primary">
-            <FileAudio className="w-7 h-7" />
+        <div className="p-8 sm:p-10 rounded-2xl bg-surfaceApp border border-dashed border-borderApp text-center space-y-4 shadow-sm">
+          <div className="w-12 h-12 rounded-xl bg-surfaceRaised border border-borderApp flex items-center justify-center mx-auto text-accentAmber">
+            <FileAudio className="w-6 h-6" />
           </div>
 
           <div className="space-y-1">
-            <p className="text-sm font-semibold text-white">
-              {selectedFile ? selectedFile.name : "Drag and drop your audio recording"}
+            <p className="text-sm font-medium text-textMain">
+              {selectedFile ? selectedFile.name : "Select an audio recording"}
             </p>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-textSubtle font-mono">
               Supports .mp3, .wav, .m4a, .webm, .ogg (up to 100MB)
             </p>
           </div>
 
-          <label className="inline-block px-5 py-2.5 rounded-xl bg-surfaceBorder hover:bg-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer transition-colors">
-            <span>Browse Files</span>
+          <label className="inline-block px-4 py-2 rounded-xl bg-surfaceRaised border border-borderApp hover:border-borderHover text-xs font-semibold text-textMain cursor-pointer transition-all shadow-sm">
+            <span>Browse Audio File</span>
             <input
               type="file"
               accept=".mp3,.wav,.m4a,.webm,.ogg,.flac"
@@ -193,72 +276,45 @@ export default function UploadPage() {
         </div>
       )}
 
-      {/* Mode 2: Live Recording */}
-      {activeMode === "record" && !isUploading && (
-        <div className="bg-surface border border-surfaceBorder rounded-3xl p-10 text-center space-y-6">
-          <div className="space-y-2">
-            <div className="text-3xl font-mono font-bold text-white">
-              {formatSeconds(recordDuration)}
-            </div>
-            <p className="text-xs text-zinc-400">
-              {isRecording ? "Recording in progress..." : "Press record to capture meeting audio"}
-            </p>
-          </div>
-
-          <div className="flex justify-center">
-            {isRecording ? (
-              <button
-                onClick={stopLiveRecording}
-                className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm shadow-xl shadow-rose-600/30 transition-all hover:scale-105"
-              >
-                <Square className="w-4 h-4" />
-                <span>Stop Recording</span>
-              </button>
-            ) : (
-              <button
-                onClick={startLiveRecording}
-                className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-primary hover:bg-primaryHover text-white font-semibold text-sm shadow-xl shadow-primary/30 transition-all hover:scale-105"
-              >
-                <Mic className="w-4 h-4" />
-                <span>Start Recording</span>
-              </button>
-            )}
-          </div>
-
-          {selectedFile && !isRecording && (
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400 flex items-center justify-center gap-2">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Recording captured ({selectedFile.name})</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Progress & Submit Button */}
+      {/* Processing Pipeline Narrative Stepper */}
       {isUploading ? (
-        <div className="bg-surface border border-surfaceBorder rounded-2xl p-6 space-y-4 shadow-xl">
-          <div className="flex items-center justify-between text-xs font-semibold">
-            <span className="text-zinc-300 flex items-center gap-2">
-              <Loader2 className="w-4 h-4 text-primary animate-spin" />
-              {jobMessage || "Processing audio..."}
+        <div className="p-6 rounded-2xl bg-surfaceApp border border-borderApp space-y-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-mono">
+            <span className="text-textSubtle uppercase tracking-widest text-[10px]">
+              Processing Narrative
             </span>
-            <span className="font-mono text-primary">{jobProgress}%</span>
+            <span className="text-textMain font-semibold">{jobProgress}%</span>
           </div>
 
-          <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+          <div className="w-full h-1.5 bg-surfaceHover rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-primary to-accent transition-all duration-500 rounded-full"
+              className="h-full bg-accentAmber transition-all duration-500 rounded-full"
               style={{ width: `${jobProgress}%` }}
             />
+          </div>
+
+          <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-mono text-textSubtle">
+            <div className={jobProgress >= 15 ? "text-accentAmber font-semibold" : ""}>
+              1. Normalize
+            </div>
+            <div className={jobProgress >= 35 ? "text-accentAmber font-semibold" : ""}>
+              2. Transcribe
+            </div>
+            <div className={jobProgress >= 60 ? "text-accentAmber font-semibold" : ""}>
+              3. Diarize
+            </div>
+            <div className={jobProgress >= 80 ? "text-accentAmber font-semibold" : ""}>
+              4. Synthesize
+            </div>
           </div>
         </div>
       ) : (
         selectedFile && (
           <button
             onClick={handleSubmit}
-            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-primary to-primaryHover text-white font-bold text-sm shadow-xl shadow-primary/30 hover:scale-[1.02] transition-all"
+            className="w-full py-3 rounded-xl bg-surfaceRaised border border-borderHover text-textMain font-semibold text-xs transition-all shadow-sm hover:scale-[1.01]"
           >
-            Start Meeting Analysis & MOM Generation
+            Process & Understand Conversation →
           </button>
         )
       )}

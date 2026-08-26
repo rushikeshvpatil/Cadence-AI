@@ -52,6 +52,7 @@ yarn-error.log*
 .next/
 out/
 .vercel
+*.tsbuildinfo
 
 # Uploaded & Temporary Audio Data
 uploads/

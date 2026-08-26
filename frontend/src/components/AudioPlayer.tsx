@@ -23,14 +23,12 @@ export default function AudioPlayer({
   const [duration, setDuration] = useState(totalDuration);
   const [playbackRate, setPlaybackRate] = useState(1);
 
-  // Sync total duration from props
   useEffect(() => {
     if (totalDuration > 0) {
       setDuration(totalDuration);
     }
   }, [totalDuration]);
 
-  // Handle external seek triggers (e.g. clicking transcript sentence)
   useEffect(() => {
     if (seekTime !== null && audioRef.current) {
       audioRef.current.currentTime = seekTime;
@@ -86,7 +84,7 @@ export default function AudioPlayer({
   const displayDuration = isFinite(duration) && duration > 0 ? duration : (totalDuration || 0);
 
   return (
-    <div className="bg-surface border border-surfaceBorder rounded-2xl p-4 shadow-xl flex flex-col gap-3">
+    <div className="bg-surfaceApp border border-borderApp rounded-xl p-3.5 flex flex-col gap-2.5 shadow-sm">
       {audioUrl && (
         <audio
           ref={audioRef}
@@ -105,11 +103,12 @@ export default function AudioPlayer({
         />
       )}
 
-      {/* Progress Bar Slider */}
+      {/* Progress Track & Timecode */}
       <div className="flex items-center gap-3">
-        <span className="text-xs text-zinc-400 font-mono w-10 text-right">
+        <span className="text-[10px] text-textSubtle font-mono w-9 text-right">
           {formatTime(currentTime)}
         </span>
+
         <input
           type="range"
           min={0}
@@ -117,43 +116,44 @@ export default function AudioPlayer({
           step={0.1}
           value={currentTime}
           onChange={handleSeek}
-          className="flex-1 h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-primary hover:accent-primaryHover"
+          className="flex-1 h-1 bg-surfaceHover rounded-full appearance-none cursor-pointer accent-accentAmber"
         />
-        <span className="text-xs text-zinc-400 font-mono w-10">
+
+        <span className="text-[10px] text-textSubtle font-mono w-9">
           {formatTime(displayDuration)}
         </span>
       </div>
 
-      {/* Control Buttons */}
-      <div className="flex items-center justify-between pt-1">
+      {/* Controls */}
+      <div className="flex items-center justify-between pt-0.5">
         <div className="flex items-center gap-2">
           <button
             onClick={() => skipSeconds(-5)}
-            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-surfaceBorder/50 transition-colors"
+            className="p-1.5 rounded text-textSubtle hover:text-textMain transition-colors"
             title="Rewind 5s"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
 
           <button
             onClick={togglePlay}
-            className="w-10 h-10 rounded-full bg-primary hover:bg-primaryHover text-white flex items-center justify-center shadow-lg shadow-primary/30 transition-all hover:scale-105"
+            className="w-7 h-7 rounded-full bg-surfaceHover border border-borderApp hover:border-borderHover text-textMain flex items-center justify-center transition-all shadow-sm"
           >
-            {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5 fill-current" />}
           </button>
 
           <button
             onClick={() => skipSeconds(5)}
-            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-surfaceBorder/50 transition-colors"
-            title="Fast Forward 5s"
+            className="p-1.5 rounded text-textSubtle hover:text-textMain transition-colors"
+            title="Forward 5s"
           >
-            <RotateCw className="w-4 h-4" />
+            <RotateCw className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <button
           onClick={cycleSpeed}
-          className="px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-surfaceBorder text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
+          className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-surfaceHover border border-borderApp text-textMuted hover:text-textMain transition-colors"
         >
           {playbackRate}x
         </button>

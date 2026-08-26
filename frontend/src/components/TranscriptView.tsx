@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { TranscriptSegment } from "@/lib/types";
-import { Edit2, Check, X, PlayCircle } from "lucide-react";
+import { Check, X, Edit3 } from "lucide-react";
 
 interface TranscriptViewProps {
   segments: TranscriptSegment[];
@@ -10,14 +10,6 @@ interface TranscriptViewProps {
   onSeek: (time: number) => void;
   onRenameSpeaker: (oldName: string, newName: string) => Promise<void>;
 }
-
-// Consistent speaker color palette
-const SPEAKER_COLORS: { [key: string]: { bg: string; text: string; border: string } } = {
-  "Speaker 0": { bg: "bg-indigo-500/10", text: "text-indigo-400", border: "border-indigo-500/30" },
-  "Speaker 1": { bg: "bg-emerald-500/10", text: "text-emerald-400", border: "border-emerald-500/30" },
-  "Speaker 2": { bg: "bg-amber-500/10", text: "text-amber-400", border: "border-amber-500/30" },
-  "Speaker 3": { bg: "bg-rose-500/10", text: "text-rose-400", border: "border-rose-500/30" },
-};
 
 export default function TranscriptView({
   segments,
@@ -47,69 +39,69 @@ export default function TranscriptView({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="space-y-4">
       {segments.length === 0 ? (
-        <div className="text-center py-12 text-zinc-500 text-sm">
-          No transcript available yet.
+        <div className="py-12 text-center text-textSubtle text-xs font-sans">
+          No dialogue segments registered in this transcript.
         </div>
       ) : (
         segments.map((seg, idx) => {
           const isActive = currentTime >= seg.start && currentTime <= seg.end;
-          const colors = SPEAKER_COLORS[seg.speaker] || {
-            bg: "bg-purple-500/10",
-            text: "text-purple-400",
-            border: "border-purple-500/30",
-          };
 
           return (
             <div
               key={idx}
-              className={`p-4 rounded-xl border transition-all duration-200 ${
+              className={`p-3 rounded-lg transition-all duration-150 relative ${
                 isActive
-                  ? "bg-surfaceBorder/60 border-primary/60 shadow-md shadow-primary/5 translate-x-1"
-                  : "bg-surface/50 border-surfaceBorder hover:border-zinc-700"
+                  ? "bg-surfaceHover border-l-2 border-l-accentAmber border-borderApp shadow-sm"
+                  : "hover:bg-surfaceHover/50"
               }`}
             >
               {/* Speaker Header & Timestamp */}
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-2">
                   {editingSpeaker === seg.speaker ? (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="text"
                         value={newName}
                         onChange={(e) => setNewName(e.target.value)}
-                        className="px-2 py-0.5 text-xs bg-zinc-800 border border-primary rounded text-white focus:outline-none"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleSaveRename();
+                          if (e.key === "Escape") setEditingSpeaker(null);
+                        }}
+                        className="px-2 py-0.5 text-xs bg-surfaceApp border border-borderHover rounded text-textMain focus:outline-none font-sans"
                         autoFocus
                       />
                       <button
                         onClick={handleSaveRename}
-                        className="p-1 hover:text-emerald-400 text-zinc-400"
-                        title="Save"
+                        className="p-1 hover:text-accentSage text-textSubtle"
+                        title="Save (Enter)"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3 h-3" />
                       </button>
                       <button
                         onClick={() => setEditingSpeaker(null)}
-                        className="p-1 hover:text-rose-400 text-zinc-400"
-                        title="Cancel"
+                        className="p-1 hover:text-accentRose text-textSubtle"
+                        title="Cancel (Esc)"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3 h-3" />
                       </button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5 group">
-                      <span
-                        className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${colors.bg} ${colors.text} ${colors.border}`}
-                      >
+                      <span className="text-xs font-semibold text-textMain font-sans">
                         {seg.speaker}
                       </span>
                       <button
-                        onClick={() => handleStartRename(seg.speaker)}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-zinc-400 hover:text-white transition-opacity"
-                        title="Rename Speaker"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleStartRename(seg.speaker);
+                        }}
+                        className="opacity-0 group-hover:opacity-100 p-0.5 text-textSubtle hover:text-textMain transition-opacity"
+                        title="Rename speaker"
                       >
-                        <Edit2 className="w-3 h-3" />
+                        <Edit3 className="w-2.5 h-2.5" />
                       </button>
                     </div>
                   )}
@@ -117,19 +109,18 @@ export default function TranscriptView({
 
                 <button
                   onClick={() => onSeek(seg.start)}
-                  className="flex items-center gap-1 text-xs font-mono text-zinc-400 hover:text-primary transition-colors"
+                  className="text-[10px] font-mono text-textSubtle hover:text-textMain transition-colors"
                   title="Jump to audio"
                 >
-                  <PlayCircle className="w-3.5 h-3.5" />
-                  <span>{formatTimestamp(seg.start)} - {formatTimestamp(seg.end)}</span>
+                  {formatTimestamp(seg.start)}
                 </button>
               </div>
 
               {/* Spoken Text */}
               <p
                 onClick={() => onSeek(seg.start)}
-                className={`text-sm leading-relaxed cursor-pointer transition-colors ${
-                  isActive ? "text-white font-medium" : "text-zinc-300 hover:text-white"
+                className={`text-xs leading-relaxed cursor-pointer transition-colors font-sans ${
+                  isActive ? "text-textMain font-normal" : "text-textMuted hover:text-textMain"
                 }`}
               >
                 {seg.text}

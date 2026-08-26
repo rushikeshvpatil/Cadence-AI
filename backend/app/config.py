@@ -1,5 +1,7 @@
 import os
+import json
 from pathlib import Path
+from typing import List, Union
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -12,12 +14,14 @@ if env_path.exists():
             if line and not line.startswith("#") and "=" in line:
                 key, val = line.split("=", 1)
                 key = key.strip()
-                val = val.strip().strip("'").strip('"')
+                val = val.strip()
                 if key not in os.environ:
                     os.environ[key] = val
 
 try:
     from pydantic_settings import BaseSettings
+    from pydantic import field_validator
+
     class Settings(BaseSettings):
         BASE_DIR: Path = BASE_DIR
         PROJECT_NAME: str = "Cadence AI"
@@ -25,7 +29,7 @@ try:
         API_V1_STR: str = "/api"
         PORT: int = 8000
         HOST: str = "0.0.0.0"
-        CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+        CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
         UPLOAD_DIR: Path = BASE_DIR / "uploads"
         TEMP_DIR: Path = BASE_DIR / "temp_audio"
         WHISPER_MODEL: str = "base"
@@ -34,6 +38,19 @@ try:
         GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
         HF_AUTH_TOKEN: str = os.getenv("HF_AUTH_TOKEN", "")
         MAX_FILE_SIZE_MB: int = 100
+
+        @field_validator("CORS_ORIGINS", mode="before")
+        @classmethod
+        def parse_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+            if isinstance(v, str):
+                v = v.strip()
+                if v.startswith("[") and v.endswith("]"):
+                    try:
+                        return json.loads(v)
+                    except Exception:
+                        pass
+                return [origin.strip() for origin in v.split(",") if origin.strip()]
+            return v
 
         class Config:
             env_file = str(BASE_DIR / ".env")
@@ -50,7 +67,18 @@ except ImportError:
         API_V1_STR: str = "/api"
         PORT: int = int(os.getenv("PORT", "8000"))
         HOST: str = os.getenv("HOST", "0.0.0.0")
-        CORS_ORIGINS: list[str] = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+
+        @property
+        def CORS_ORIGINS(self) -> List[str]:
+            raw = os.getenv("CORS_ORIGINS", '["http://localhost:3000","http://127.0.0.1:3000"]')
+            raw = raw.strip()
+            if raw.startswith("[") and raw.endswith("]"):
+                try:
+                    return json.loads(raw)
+                except Exception:
+                    pass
+            return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
         UPLOAD_DIR: Path = BASE_DIR / "uploads"
         TEMP_DIR: Path = BASE_DIR / "temp_audio"
         WHISPER_MODEL: str = os.getenv("WHISPER_MODEL", "base")

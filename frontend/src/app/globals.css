@@ -1,34 +1,112 @@
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #0a0a0f;
-  --foreground: #ededed;
+/* Dark Mode: Late-Night Cinema, Intimacy, Warm Night Shadows */
+:root, .dark {
+  color-scheme: dark;
+  --bg-app: #0a0b10;
+  --surface-app: #12141e;
+  --surface-raised: #171926;
+  --surface-hover: #1c1f2e;
+  --border-app: rgba(255, 255, 255, 0.055);
+  --border-hover: rgba(255, 255, 255, 0.12);
+  --text-main: #f3f4f8;
+  --text-muted: #8f92a2;
+  --text-subtle: #565868;
+  --accent-amber: #fbbf24;
+  --accent-rose: #f43f5e;
+  --accent-sage: #10b981;
+  --accent-iris: #818cf8;
+  --accent-blue: #60a5fa;
+  --card-shadow: 0 2px 12px -2px rgba(0, 0, 0, 0.35);
+}
+
+/* Light Mode: Rom-Com Warmth, Sunlight, Fine Paper & Nostalgia */
+.light {
+  color-scheme: light;
+  --bg-app: #faf8f5;
+  --surface-app: #ffffff;
+  --surface-raised: #f8f6f0;
+  --surface-hover: #f3f0e7;
+  --border-app: #e9e5db;
+  --border-hover: #d3cdbf;
+  --text-main: #1c1917;
+  --text-muted: #69645d;
+  --text-subtle: #979186;
+  --accent-amber: #d97706;
+  --accent-rose: #be123c;
+  --accent-sage: #15803d;
+  --accent-iris: #4338ca;
+  --accent-blue: #2563eb;
+  --card-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.025);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--text-main);
+  background-color: var(--bg-app);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   overflow-x: hidden;
+  transition: background-color 0.28s cubic-bezier(0.16, 1, 0.3, 1), color 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Custom scrollbars */
+/* Explicit input styling to prevent browser default white background in dark mode */
+input, textarea, select {
+  background-color: var(--surface-app) !important;
+  color: var(--text-main) !important;
+  border-color: var(--border-app) !important;
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--text-subtle) !important;
+}
+
+/* Minimal custom scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0a0f;
+  background: var(--bg-app);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1f1f30;
-  border-radius: 4px;
+  background: var(--border-hover);
+  border-radius: 9999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #2e2e4a;
+/* Range input styling for audio player */
+input[type="range"] {
+  -webkit-appearance: none;
+  background: transparent !important;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 12px;
+  width: 12px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  cursor: pointer;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.25);
+  margin-top: -4px;
+  transition: transform 0.15s ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 4px;
+  background: var(--surface-hover);
+  border-radius: 9999px;
 }

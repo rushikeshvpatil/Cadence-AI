@@ -1,83 +1,69 @@
 "use client";
 
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { useSession, signOut } from "next-auth/react";
-import { Mic, History, PlusCircle, LogIn, LogOut, User } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Sun, Moon, Plus } from "lucide-react";
 
 export default function Navbar() {
-  const { data: session } = useSession();
+  const pathname = usePathname();
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("cadence_theme") as "dark" | "light" | null;
+    const active = savedTheme || "dark";
+    setTheme(active);
+    document.documentElement.classList.toggle("dark", active === "dark");
+    document.documentElement.classList.toggle("light", active === "light");
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    localStorage.setItem("cadence_theme", next);
+    document.documentElement.classList.toggle("dark", next === "dark");
+    document.documentElement.classList.toggle("light", next === "light");
+  };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-surfaceBorder bg-background/80 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/20 group-hover:scale-105 transition-transform">
-            <Mic className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <span className="text-lg font-bold tracking-tight text-white flex items-center gap-2">
-              Cadence <span className="text-primary">AI</span>
-            </span>
-            <span className="text-[10px] text-zinc-400 block -mt-1 tracking-wider uppercase">
-              Meeting Intelligence
-            </span>
-          </div>
+    <header className="border-b border-borderApp bg-bgApp/90 backdrop-blur-md sticky top-0 z-50 transition-colors">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
+        {/* Understated Archive Label */}
+        <Link href="/" className="flex items-baseline gap-2.5 group">
+          <span className="font-serif text-lg tracking-tight text-textMain font-normal">
+            Cadence
+          </span>
+          <span className="text-[10px] font-mono text-textSubtle uppercase tracking-widest">
+            № Archive
+          </span>
         </Link>
 
-        <nav className="flex items-center gap-4">
-          <Link
-            href="/"
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-zinc-300 hover:text-white hover:bg-surface transition-colors"
+        {/* Action Controls */}
+        <div className="flex items-center gap-2.5">
+          {/* Clean Theme Toggle */}
+          <button
+            onClick={toggleTheme}
+            className="p-1.5 rounded-md text-textMuted hover:text-textMain hover:bg-surfaceHover transition-all"
+            title="Toggle theme"
+            aria-label="Toggle theme"
           >
-            <History className="w-4 h-4" />
-            <span>Meetings</span>
-          </Link>
-          <Link
-            href="/upload"
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-gradient-to-r from-primary to-primaryHover text-white shadow-md shadow-primary/25 hover:shadow-primary/40 hover:scale-[1.02] transition-all"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>New Meeting</span>
-          </Link>
+            {theme === "dark" ? (
+              <Sun className="w-4 h-4 text-accentAmber" />
+            ) : (
+              <Moon className="w-4 h-4 text-accentIris" />
+            )}
+          </button>
 
-          {/* User Auth Section */}
-          {session?.user ? (
-            <div className="flex items-center gap-3 pl-2 border-l border-surfaceBorder">
-              <div className="flex items-center gap-2">
-                {session.user.image ? (
-                  <img
-                    src={session.user.image}
-                    alt={session.user.name || "User"}
-                    className="w-8 h-8 rounded-full border border-primary/50"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-primary/20 text-primary flex items-center justify-center text-xs font-bold">
-                    {session.user.name?.[0] || "U"}
-                  </div>
-                )}
-                <span className="text-xs font-medium text-zinc-300 hidden sm:inline">
-                  {session.user.name?.split(" ")[0]}
-                </span>
-              </div>
-
-              <button
-                onClick={() => signOut()}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-surface transition-colors"
-                title="Sign Out"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
+          {pathname !== "/upload" && (
             <Link
-              href="/login"
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-zinc-300 hover:text-white hover:bg-surface border border-surfaceBorder transition-colors"
+              href="/upload"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surfaceRaised border border-borderApp hover:border-borderHover text-xs font-medium text-textMain transition-all hover:scale-[1.01]"
             >
-              <LogIn className="w-4 h-4" />
-              <span>Sign In</span>
+              <Plus className="w-3.5 h-3.5 text-accentAmber" />
+              <span>Record</span>
             </Link>
           )}
-        </nav>
+        </div>
       </div>
     </header>
   );

@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { MeetingDetails } from "@/lib/types";
 import { listMeetings } from "@/lib/api";
-import { Mic, ArrowRight, Clock, Users, Calendar, Sparkles, Search, Filter } from "lucide-react";
+import { getDisplayTitle, formatDuration, formatEditorialDate, formatTimeOfDay, getContextualAccent } from "@/lib/formatters";
+import { Search, ArrowUpRight, Plus, Mic, Sparkles, Clock, Users } from "lucide-react";
 
 export default function HomePage() {
   const [meetings, setMeetings] = useState<MeetingDetails[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<"all" | "multi_speaker" | "has_actions">("all");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -18,133 +20,245 @@ export default function HomePage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const filteredMeetings = meetings.filter((m) => {
-    const query = searchQuery.toLowerCase();
-    const titleMatch = (m.mom?.title || m.title).toLowerCase().includes(query);
-    const summaryMatch = (m.mom?.executive_summary || "").toLowerCase().includes(query);
-    const transcriptMatch = (m.transcript || []).some((s) => s.text.toLowerCase().includes(query));
-    return titleMatch || summaryMatch || transcriptMatch;
-  });
+  const totalDurationMin = useMemo(() => {
+    const totalSec = meetings.reduce((acc, m) => acc + (m.duration_seconds || 0), 0);
+    return Math.round(totalSec / 60);
+  }, [meetings]);
+
+  const totalActions = useMemo(() => {
+    return meetings.reduce((acc, m) => acc + (m.mom?.action_items?.length || 0), 0);
+  }, [meetings]);
+
+  const filteredMeetings = useMemo(() => {
+    return meetings.filter((m) => {
+      const query = searchQuery.toLowerCase().trim();
+      const displayTitle = getDisplayTitle(m).toLowerCase();
+      const summaryMatch = (m.mom?.executive_summary || "").toLowerCase().includes(query);
+      const transcriptMatch = (m.transcript || []).some((s) => s.text.toLowerCase().includes(query));
+      const matchesSearch = !query || displayTitle.includes(query) || summaryMatch || transcriptMatch;
+
+      if (!matchesSearch) return false;
+
+      const speakerCount = new Set(m.transcript?.map((s) => s.speaker)).size || 1;
+      const actionCount = m.mom?.action_items?.length || 0;
+
+      if (activeFilter === "multi_speaker") return speakerCount > 1;
+      if (activeFilter === "has_actions") return actionCount > 0;
+      return true;
+    });
+  }, [meetings, searchQuery, activeFilter]);
 
   return (
-    <div className="space-y-10">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-surface to-background border border-surfaceBorder p-8 sm:p-12 text-center space-y-6">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/30 text-xs font-semibold text-primary mb-2">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Multimodal Meeting Intelligence Engine</span>
-        </div>
-
-        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white max-w-3xl mx-auto leading-tight">
-          Turn Speech into Actionable <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent">Meeting Intelligence</span>
+    <div className="space-y-6 pb-20 w-full font-sans">
+      {/* 1. Opening Archival Folio Header */}
+      <section className="space-y-1.5 pt-1">
+        <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl text-textMain font-normal tracking-tight">
+          Everything worth remembering.
         </h1>
-
-        <p className="text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed">
-          Upload multi-speaker recordings or capture live microphone streams. Cadence AI transcribes, separates speakers, and synthesizes structured Minutes of Meeting with designated action items.
+        <p className="text-xs sm:text-sm text-textMuted font-sans">
+          Conversations, decisions, and moments — kept together.
         </p>
 
-        <div className="pt-2 flex items-center justify-center gap-4">
-          <Link
-            href="/upload"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-primary to-primaryHover text-white font-semibold text-sm shadow-xl shadow-primary/25 hover:shadow-primary/40 hover:scale-105 transition-all"
-          >
-            <Mic className="w-4 h-4" />
-            <span>Process New Meeting</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
-          </Link>
+        {/* Archival Index Notation */}
+        <div className="flex items-center gap-3 text-xs font-mono text-textSubtle pt-1">
+          <span>{meetings.length.toString().padStart(2, "0")} ENTRIES</span>
+          <span>•</span>
+          <span>{totalDurationMin}M AUDIO LOGGED</span>
+          <span>•</span>
+          <span className="text-accentAmber font-medium">{totalActions.toString().padStart(2, "0")} ACTIONS</span>
         </div>
       </section>
 
-      {/* Recent Meetings Section with Search */}
-      <section className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-white">Meeting Vault</h2>
-            <p className="text-xs text-zinc-400">Search and review past transcripts and synthesized minutes</p>
-          </div>
-
-          {/* Search Input */}
-          <div className="relative max-w-xs w-full">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search transcripts, topics, tasks..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs bg-surface border border-surfaceBorder rounded-xl text-white placeholder-zinc-500 focus:outline-none focus:border-primary transition-colors"
-            />
-          </div>
+      {/* 2. Proportional Search & Filter Control Bar */}
+      <section className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+        {/* Search Field Growing Horizontally */}
+        <div className="relative flex-1">
+          <Search className="w-3.5 h-3.5 text-textSubtle absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search conversations, decisions, people..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm bg-surfaceApp border border-borderApp/60 rounded-md text-textMain placeholder-textSubtle focus:outline-none focus:border-borderHover transition-all"
+          />
         </div>
 
+        {/* Inline Compact Filters */}
+        <div className="flex items-center gap-1.5 self-start sm:self-auto">
+          <button
+            onClick={() => setActiveFilter("all")}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+              activeFilter === "all"
+                ? "bg-surfaceRaised border border-borderHover text-textMain font-semibold shadow-sm"
+                : "text-textMuted hover:text-textMain"
+            }`}
+          >
+            All
+          </button>
+          <button
+            onClick={() => setActiveFilter("multi_speaker")}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+              activeFilter === "multi_speaker"
+                ? "bg-surfaceRaised border border-borderHover text-textMain font-semibold shadow-sm"
+                : "text-textMuted hover:text-textMain"
+            }`}
+          >
+            Multi-speaker
+          </button>
+          <button
+            onClick={() => setActiveFilter("has_actions")}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+              activeFilter === "has_actions"
+                ? "bg-surfaceRaised border border-borderHover text-textMain font-semibold shadow-sm"
+                : "text-textMuted hover:text-textMain"
+            }`}
+          >
+            With actions
+          </button>
+        </div>
+      </section>
+
+      {/* 3. Archival Catalogue Entries (Quieter Borders, Spacious Editorial Breathing Room) */}
+      <section className="space-y-3 pt-1">
         {loading ? (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-44 rounded-2xl bg-surface/50 border border-surfaceBorder animate-pulse" />
+          <div className="space-y-3">
+            {[1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-28 rounded-md bg-surfaceApp border border-borderApp/40 animate-pulse"
+              />
             ))}
           </div>
         ) : filteredMeetings.length === 0 ? (
-          <div className="text-center py-16 bg-surface/30 border border-surfaceBorder rounded-2xl space-y-3">
-            <Mic className="w-8 h-8 text-zinc-600 mx-auto" />
-            <p className="text-sm text-zinc-400">
-              {searchQuery ? "No meetings match your search query." : "No meetings processed yet."}
+          <div className="text-center py-16 border border-dashed border-borderApp/50 rounded-md space-y-3 bg-surfaceApp/20">
+            <Sparkles className="w-4 h-4 text-textSubtle mx-auto" />
+            <p className="text-sm font-medium text-textMain">
+              {searchQuery ? "No conversations match your search query." : "No recorded entries in archive."}
             </p>
-            <Link
-              href="/upload"
-              className="text-xs font-semibold text-primary hover:underline"
-            >
-              Upload your first recording →
-            </Link>
+            <p className="text-xs text-textMuted max-w-xs mx-auto">
+              {searchQuery
+                ? "Try searching for a different keyword, person, or date."
+                : "Begin your personal archive by recording or importing a conversation."}
+            </p>
+            {!searchQuery && (
+              <div className="pt-1">
+                <Link
+                  href="/upload"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium bg-surfaceRaised border border-borderHover text-textMain hover:scale-[1.01] transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5 text-accentAmber" />
+                  <span>Record First Session</span>
+                </Link>
+              </div>
+            )}
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredMeetings.map((meeting) => {
+          <div className="space-y-3">
+            {filteredMeetings.map((meeting, index) => {
+              const displayTitle = getDisplayTitle(meeting);
               const speakerCount = new Set(meeting.transcript?.map((s) => s.speaker)).size || 1;
-              const actionItemCount = meeting.mom?.action_items?.length || 0;
+              const actionCount = meeting.mom?.action_items?.length || 0;
+              const decisionCount = meeting.mom?.key_decisions?.length || 0;
+              const accent = getContextualAccent(meeting);
+              const entryIndex = (filteredMeetings.length - index).toString().padStart(2, "0");
 
               return (
                 <Link
                   key={meeting.id}
                   href={`/meeting/${meeting.id}`}
-                  className="group block p-5 rounded-2xl bg-surface border border-surfaceBorder hover:border-primary/50 shadow-lg hover:shadow-primary/5 transition-all duration-200 hover:-translate-y-1 flex flex-col justify-between"
+                  className={`group block p-4 sm:p-4.5 rounded-md bg-surfaceApp border border-borderApp/50 ${accent.borderHover} hover:bg-surfaceRaised transition-all duration-150 relative overflow-hidden`}
                 >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5" />
-                        {new Date(meeting.created_at).toLocaleDateString()}
-                      </span>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                        {meeting.status}
-                      </span>
+                  <div className="space-y-2">
+                    {/* Top Row: Archival Index, Date, Time & Context Tag */}
+                    <div className="flex items-center justify-between text-xs font-mono text-textSubtle">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono text-textSubtle tracking-wider font-semibold">
+                          № {entryIndex}
+                        </span>
+                        <span>•</span>
+                        <span className="font-semibold text-textMuted uppercase tracking-wider text-xs">
+                          {formatEditorialDate(meeting.created_at)}
+                        </span>
+                        <span>•</span>
+                        <span className="text-xs">{formatTimeOfDay(meeting.created_at)}</span>
+                        <span>•</span>
+                        <span className="text-xs font-serif italic text-textSubtle">
+                          {accent.tag}
+                        </span>
+                      </div>
+
+                      <div className="text-textSubtle group-hover:text-textMain transition-colors">
+                        <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      </div>
                     </div>
 
-                    <h3 className="text-base font-bold text-white group-hover:text-primary transition-colors line-clamp-1">
-                      {meeting.mom?.title || meeting.title}
-                    </h3>
+                    {/* Middle: Strong Editorial Title & 2-Line Synthesized Excerpt */}
+                    <div className="space-y-0.5">
+                      <h2 className="text-base sm:text-lg font-semibold text-textMain group-hover:text-accentAmber transition-colors tracking-tight">
+                        {displayTitle}
+                      </h2>
 
-                    <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">
-                      {meeting.mom?.executive_summary || "Audio transcript processed."}
-                    </p>
-                  </div>
+                      {meeting.mom?.executive_summary && (
+                        <p className="text-xs sm:text-sm text-textMuted line-clamp-2 leading-relaxed font-sans">
+                          {meeting.mom.executive_summary}
+                        </p>
+                      )}
+                    </div>
 
-                  <div className="pt-4 mt-4 border-t border-surfaceBorder/50 flex items-center justify-between text-xs text-zinc-400">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      {Math.round(meeting.duration_seconds)}s
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5" />
-                      {speakerCount} Speaker{speakerCount > 1 ? "s" : ""}
-                    </span>
-                    <span className="font-semibold text-primary">
-                      {actionItemCount} Action{actionItemCount === 1 ? "" : "s"}
-                    </span>
+                    {/* Bottom Hairline Rule & Archival Deliverables */}
+                    <div className="pt-2 border-t border-borderApp/40 flex flex-wrap items-center justify-between gap-2 text-xs font-sans text-textSubtle">
+                      <div className="flex items-center gap-3 font-mono text-[11px]">
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-textSubtle" />
+                          {formatDuration(meeting.duration_seconds)}
+                        </span>
+                        <span>•</span>
+                        <span className="flex items-center gap-1">
+                          <Users className="w-3 h-3 text-textSubtle" />
+                          {speakerCount} {speakerCount === 1 ? "speaker" : "speakers"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-xs font-sans">
+                        {decisionCount > 0 && (
+                          <span className="text-accentAmber font-medium flex items-center gap-1">
+                            <span>✦</span>
+                            <span>{decisionCount} {decisionCount === 1 ? "decision" : "decisions"}</span>
+                          </span>
+                        )}
+
+                        {actionCount > 0 && (
+                          <span className="text-accentSage font-medium flex items-center gap-1">
+                            <span>✓</span>
+                            <span>{actionCount} {actionCount === 1 ? "action" : "actions"}</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </Link>
               );
             })}
           </div>
         )}
+      </section>
+
+      {/* 4. Quiet Archival Continuation */}
+      <section className="pt-4 border-t border-borderApp/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="space-y-0.5">
+          <p className="font-medium text-textMain text-xs sm:text-sm">Continue the archive</p>
+          <p className="text-xs text-textMuted">
+            Record spoken dialogue or import existing audio recordings into your repository.
+          </p>
+        </div>
+
+        <Link
+          href="/upload"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-md bg-surfaceRaised border border-borderHover text-xs font-medium text-textMain hover:scale-[1.01] transition-all shadow-sm whitespace-nowrap self-start sm:self-auto"
+        >
+          <Mic className="w-3.5 h-3.5 text-accentAmber" />
+          <span>Open Studio</span>
+        </Link>
       </section>
     </div>
   );
