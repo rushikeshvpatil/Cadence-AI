@@ -9,7 +9,7 @@ from app.models.schemas import TranscriptSegment, MeetingMOM, ActionItem, KeyDec
 class MOMExtractorService:
     """
     Extracts structured, hallucination-free Minutes of Meeting (MOM),
-    key decisions, discussion topics, and action-item matrices using Groq Llama-3.3-70B.
+    key decisions, discussion topics, and action-item matrices using Groq LLM.
     """
 
     SYSTEM_PROMPT = """You are an expert executive meeting secretary and technical project manager.
@@ -22,6 +22,9 @@ CRITICAL EXTRACTION GUIDELINES:
 4. Executive Summary: Provide a 3-4 sentence high-level executive overview summarizing the primary purpose and outcome.
 5. Structure: You MUST return a strictly valid JSON object adhering precisely to the specified schema.
 """
+
+    # Primary and fallback model candidates on Groq
+    GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.6-27b", "groq/compound-mini"]
 
     @staticmethod
     def format_transcript_text(segments: List[TranscriptSegment]) -> str:
@@ -57,10 +60,9 @@ CRITICAL EXTRACTION GUIDELINES:
 
         # If Groq API key is present, run LLM structured extraction
         if settings.GROQ_API_KEY and settings.GROQ_API_KEY.startswith("gsk_"):
-            try:
-                client = Groq(api_key=settings.GROQ_API_KEY)
+            client = Groq(api_key=settings.GROQ_API_KEY)
 
-                prompt = f"""Here is the meeting transcript:
+            prompt = f"""Here is the meeting transcript:
 ----------------------------------------
 {transcript_text}
 ----------------------------------------
@@ -95,53 +97,55 @@ Return a strict JSON object matching this exact structure:
   ]
 }}
 """
+            for model_name in cls.GROQ_MODELS:
+                try:
+                    response = client.chat.completions.create(
+                        model=model_name,
+                        messages=[
+                            {"role": "system", "content": cls.SYSTEM_PROMPT},
+                            {"role": "user", "content": prompt}
+                        ],
+                        response_format={"type": "json_object"},
+                        temperature=0.2,
+                        max_tokens=4096
+                    )
 
-                response = client.chat.completions.create(
-                    model="llama-3.3-70b-versatile",
-                    messages=[
-                        {"role": "system", "content": cls.SYSTEM_PROMPT},
-                        {"role": "user", "content": prompt}
-                    ],
-                    response_format={"type": "json_object"},
-                    temperature=0.2,
-                    max_tokens=4096
-                )
+                    raw_json_str = response.choices[0].message.content
+                    data = json.loads(raw_json_str)
 
-                raw_json_str = response.choices[0].message.content
-                data = json.loads(raw_json_str)
+                    return MeetingMOM(
+                        title=data.get("title", meeting_title or "Team Discussion"),
+                        executive_summary=data.get("executive_summary", "Meeting discussion completed."),
+                        topics=[
+                            DiscussionTopic(
+                                topic=t.get("topic", "General Discussion"),
+                                summary=t.get("summary", ""),
+                                speaker_contributions=t.get("speaker_contributions", [])
+                            )
+                            for t in data.get("topics", [])
+                        ],
+                        key_decisions=[
+                            KeyDecision(
+                                decision=d.get("decision", ""),
+                                context=d.get("context", None)
+                            )
+                            for d in data.get("key_decisions", [])
+                        ],
+                        action_items=[
+                            ActionItem(
+                                task=a.get("task", ""),
+                                assignee=a.get("assignee", "Unassigned"),
+                                deadline=a.get("deadline", "Not specified"),
+                                priority=a.get("priority", "Medium")
+                            )
+                            for a in data.get("action_items", [])
+                        ],
+                        open_questions=data.get("open_questions", [])
+                    )
 
-                return MeetingMOM(
-                    title=data.get("title", meeting_title or "Team Discussion"),
-                    executive_summary=data.get("executive_summary", "Meeting discussion completed."),
-                    topics=[
-                        DiscussionTopic(
-                            topic=t.get("topic", "General Discussion"),
-                            summary=t.get("summary", ""),
-                            speaker_contributions=t.get("speaker_contributions", [])
-                        )
-                        for t in data.get("topics", [])
-                    ],
-                    key_decisions=[
-                        KeyDecision(
-                            decision=d.get("decision", ""),
-                            context=d.get("context", None)
-                        )
-                        for d in data.get("key_decisions", [])
-                    ],
-                    action_items=[
-                        ActionItem(
-                            task=a.get("task", ""),
-                            assignee=a.get("assignee", "Unassigned"),
-                            deadline=a.get("deadline", "Not specified"),
-                            priority=a.get("priority", "Medium")
-                        )
-                        for a in data.get("action_items", [])
-                    ],
-                    open_questions=data.get("open_questions", [])
-                )
-
-            except Exception as e:
-                print(f"[Warning] LLM MOM extraction error: {e}")
+                except Exception as e:
+                    print(f"[Warning] Failed MOM extraction with {model_name}: {e}")
+                    continue
 
         # Heuristic fallback if LLM is unavailable
         return cls._heuristic_fallback_mom(segments, meeting_title)

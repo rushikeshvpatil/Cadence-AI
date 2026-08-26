@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useRef, useState, useEffect } from "react";
-import { Play, Pause, RotateCcw, RotateCw, Volume2 } from "lucide-react";
+import { Play, Pause, RotateCcw, RotateCw } from "lucide-react";
 
 interface AudioPlayerProps {
   audioUrl?: string;
+  totalDuration?: number;
   currentTime: number;
   onTimeUpdate: (time: number) => void;
   seekTime: number | null;
@@ -12,14 +13,22 @@ interface AudioPlayerProps {
 
 export default function AudioPlayer({
   audioUrl,
+  totalDuration = 0,
   currentTime,
   onTimeUpdate,
   seekTime,
 }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [duration, setDuration] = useState(0);
+  const [duration, setDuration] = useState(totalDuration);
   const [playbackRate, setPlaybackRate] = useState(1);
+
+  // Sync total duration from props
+  useEffect(() => {
+    if (totalDuration > 0) {
+      setDuration(totalDuration);
+    }
+  }, [totalDuration]);
 
   // Handle external seek triggers (e.g. clicking transcript sentence)
   useEffect(() => {
@@ -53,7 +62,8 @@ export default function AudioPlayer({
 
   const skipSeconds = (seconds: number) => {
     if (audioRef.current) {
-      audioRef.current.currentTime = Math.max(0, Math.min(duration, audioRef.current.currentTime + seconds));
+      const maxDur = duration || totalDuration || 100;
+      audioRef.current.currentTime = Math.max(0, Math.min(maxDur, audioRef.current.currentTime + seconds));
     }
   };
 
@@ -67,10 +77,13 @@ export default function AudioPlayer({
   };
 
   const formatTime = (timeInSec: number) => {
+    if (isNaN(timeInSec) || !isFinite(timeInSec)) return "00:00";
     const mins = Math.floor(timeInSec / 60);
     const secs = Math.floor(timeInSec % 60);
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
+
+  const displayDuration = isFinite(duration) && duration > 0 ? duration : (totalDuration || 0);
 
   return (
     <div className="bg-surface border border-surfaceBorder rounded-2xl p-4 shadow-xl flex flex-col gap-3">
@@ -84,7 +97,7 @@ export default function AudioPlayer({
             }
           }}
           onLoadedMetadata={() => {
-            if (audioRef.current) {
+            if (audioRef.current && isFinite(audioRef.current.duration) && audioRef.current.duration > 0) {
               setDuration(audioRef.current.duration);
             }
           }}
@@ -100,14 +113,14 @@ export default function AudioPlayer({
         <input
           type="range"
           min={0}
-          max={duration || 100}
+          max={displayDuration || 100}
           step={0.1}
           value={currentTime}
           onChange={handleSeek}
           className="flex-1 h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-primary hover:accent-primaryHover"
         />
         <span className="text-xs text-zinc-400 font-mono w-10">
-          {formatTime(duration)}
+          {formatTime(displayDuration)}
         </span>
       </div>
 

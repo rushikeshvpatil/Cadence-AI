@@ -137,6 +137,7 @@ export default function MeetingWorkspacePage() {
           <div className="sticky top-20 z-30 space-y-4">
             <AudioPlayer
               audioUrl={meeting.audio_url}
+              totalDuration={meeting.duration_seconds}
               currentTime={currentTime}
               onTimeUpdate={setCurrentTime}
               seekTime={seekTrigger}
