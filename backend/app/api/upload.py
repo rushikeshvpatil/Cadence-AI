@@ -2,7 +2,8 @@ import uuid
 import shutil
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Dict, Optional, List
+from pydantic import BaseModel
 from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, status
 
 from app.config import settings
@@ -11,13 +12,17 @@ from app.models.schemas import (
     JobResponse,
     MeetingUploadResponse,
     MeetingDetails,
+    MeetingMOM,
 )
 from app.services.audio_processor import AudioProcessor
 from app.services.transcription import TranscriptionService
+from app.services.diarization import DiarizationService
+from app.services.alignment import AlignmentEngine
+from app.services.mom_extractor import MOMExtractorService
 
-router = APIRouter(prefix="/api", tags=["Audio & Jobs"])
+router = APIRouter(prefix="/api", tags=["Audio, Diarization & MOM"])
 
-# In-memory stores (persisted to SQLite/JSON in Phase 4/5)
+# In-memory stores (persisted to SQLite/JSON in production)
 jobs_db: Dict[str, JobResponse] = {}
 meetings_db: Dict[str, MeetingDetails] = {}
 
@@ -26,11 +31,12 @@ ALLOWED_EXTENSIONS = {".mp3", ".wav", ".m4a", ".webm", ".ogg", ".flac"}
 
 def process_audio_pipeline(job_id: str, meeting_id: str, raw_audio_path: Path):
     """
-    Background worker function executing the full audio pipeline.
-    Step 1: Normalization to 16kHz Mono WAV.
-    Step 2: Speech-to-Text Transcription with Faster-Whisper / Groq.
-    Step 3: PyAnnote Diarization & Alignment (Phase 3).
-    Step 4: LLM Structured MOM Extraction (Phase 4).
+    End-to-End Background Pipeline:
+    1. Normalization -> 16kHz Mono WAV
+    2. Transcription -> Faster-Whisper / Groq
+    3. Diarization -> PyAnnote Speaker Clustering
+    4. Alignment -> Temporal Overlap Alignment
+    5. Extraction -> LLM Structured MOM (Llama 3.3 / Pydantic)
     """
     job = jobs_db.get(job_id)
     meeting = meetings_db.get(meeting_id)
@@ -45,26 +51,39 @@ def process_audio_pipeline(job_id: str, meeting_id: str, raw_audio_path: Path):
 
         normalized_wav_path = settings.TEMP_DIR / f"{meeting_id}_16k.wav"
         norm_result = AudioProcessor.normalize_to_wav(raw_audio_path, normalized_wav_path)
-
         meeting.duration_seconds = norm_result["duration_seconds"]
-        job.progress_percentage = 35
-        job.message = "Audio normalized. Starting speech transcription..."
 
-        # Step 2: Speech Transcription (Phase 2)
+        # Step 2: Speech-to-Text Transcription
         job.status = JobStatus.TRANSCRIBING
-        job.progress_percentage = 40
+        job.progress_percentage = 35
+        job.message = "Transcribing speech with millisecond timestamps..."
 
         transcription_result = TranscriptionService.transcribe(normalized_wav_path)
-        meeting.transcript = transcription_result["segments"]
-        
-        job.progress_percentage = 70
-        job.message = f"Transcribed {len(meeting.transcript)} segments ({transcription_result.get('language', 'en')})."
+        raw_segments = transcription_result["segments"]
 
-        # Phase 3 & 4 will plug in here (Diarization & MOM Generation)
-        # Mark as COMPLETED for current milestone
+        # Step 3: Speaker Diarization
+        job.status = JobStatus.DIARIZING
+        job.progress_percentage = 60
+        job.message = "Running acoustic speaker diarization..."
+
+        speaker_turns = DiarizationService.diarize(normalized_wav_path)
+
+        # Step 4: Timestamp Alignment
+        aligned_segments = AlignmentEngine.align_segments(raw_segments, speaker_turns)
+        meeting.transcript = aligned_segments
+
+        # Step 5: LLM Structured MOM Extraction
+        job.status = JobStatus.GENERATING_MOM
+        job.progress_percentage = 80
+        job.message = "Synthesizing structured Minutes of Meeting (MOM)..."
+
+        mom_output = MOMExtractorService.extract_mom(aligned_segments, meeting.title)
+        meeting.mom = mom_output
+
+        # Pipeline Complete!
         job.status = JobStatus.COMPLETED
         job.progress_percentage = 100
-        job.message = "Audio transcribed successfully."
+        job.message = "Meeting analyzed, diarized, and MOM generated successfully."
         job.completed_at = datetime.utcnow()
         meeting.status = JobStatus.COMPLETED
 
@@ -72,7 +91,7 @@ def process_audio_pipeline(job_id: str, meeting_id: str, raw_audio_path: Path):
         job.status = JobStatus.FAILED
         job.progress_percentage = 0
         job.error = str(e)
-        job.message = f"Processing failed: {str(e)}"
+        job.message = f"Pipeline execution failed: {str(e)}"
         meeting.status = JobStatus.FAILED
 
 
@@ -91,11 +110,9 @@ async def upload_audio(
             detail=f"Unsupported audio format '{file_ext}'. Allowed formats: {', '.join(ALLOWED_EXTENSIONS)}"
         )
 
-    # Generate unique IDs
     meeting_id = str(uuid.uuid4())
     job_id = str(uuid.uuid4())
 
-    # Save uploaded raw file
     saved_filename = f"{meeting_id}{file_ext}"
     saved_filepath = settings.UPLOAD_DIR / saved_filename
 
@@ -108,27 +125,26 @@ async def upload_audio(
             detail=f"Failed to save audio file: {str(e)}"
         )
 
-    # Create Job & Meeting records
     job = JobResponse(
         job_id=job_id,
         meeting_id=meeting_id,
         status=JobStatus.QUEUED,
         progress_percentage=5,
-        message="Audio received. Queued for normalization."
+        message="Audio received. Queued for processing."
     )
     jobs_db[job_id] = job
 
     clean_title = Path(file.filename).stem.replace("_", " ").replace("-", " ").title()
     meeting = MeetingDetails(
         id=meeting_id,
-        title=f"Meeting: {clean_title}",
+        title=f"{clean_title}",
         original_filename=file.filename,
         audio_url=f"/uploads/{saved_filename}",
         status=JobStatus.QUEUED
     )
     meetings_db[meeting_id] = meeting
 
-    # Dispatch background worker task
+    # Dispatch background worker
     background_tasks.add_task(process_audio_pipeline, job_id, meeting_id, saved_filepath)
 
     return MeetingUploadResponse(
@@ -136,7 +152,7 @@ async def upload_audio(
         job_id=job_id,
         original_filename=file.filename,
         status=JobStatus.QUEUED,
-        message="Audio uploaded successfully and background processing initiated"
+        message="Audio uploaded and full intelligence pipeline started."
     )
 
 
@@ -149,7 +165,7 @@ async def get_job_status(job_id: str):
     if not job:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Job with ID '{job_id}' not found"
+            detail=f"Job '{job_id}' not found"
         )
     return job
 
@@ -157,20 +173,60 @@ async def get_job_status(job_id: str):
 @router.get("/meetings/{meeting_id}", response_model=MeetingDetails)
 async def get_meeting(meeting_id: str):
     """
-    Fetch meeting details, transcript, and generated MOM.
+    Fetch meeting details, diarized transcript, and generated MOM.
     """
     meeting = meetings_db.get(meeting_id)
     if not meeting:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Meeting with ID '{meeting_id}' not found"
+            detail=f"Meeting '{meeting_id}' not found"
         )
     return meeting
 
 
-@router.get("/meetings", response_model=list[MeetingDetails])
+@router.get("/meetings", response_model=List[MeetingDetails])
 async def list_meetings():
     """
-    List all uploaded meetings.
+    List all processed meetings in reverse chronological order.
     """
-    return list(meetings_db.values())
+    return sorted(meetings_db.values(), key=lambda m: m.created_at, reverse=True)
+
+
+class RenameSpeakerRequest(BaseModel):
+    old_speaker: str
+    new_speaker: str
+
+
+@router.post("/meetings/{meeting_id}/rename-speaker", response_model=MeetingDetails)
+async def rename_speaker(meeting_id: str, request: RenameSpeakerRequest):
+    """
+    Relabel a speaker (e.g., 'Speaker 0' -> 'Rahul') across the entire transcript.
+    """
+    meeting = meetings_db.get(meeting_id)
+    if not meeting:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Meeting '{meeting_id}' not found"
+        )
+
+    for seg in meeting.transcript:
+        if seg.speaker == request.old_speaker:
+            seg.speaker = request.new_speaker
+
+    return meeting
+
+
+@router.put("/meetings/{meeting_id}/mom", response_model=MeetingDetails)
+async def update_meeting_mom(meeting_id: str, updated_mom: MeetingMOM):
+    """
+    Save user edits to the Meeting MOM (e.g. checked action items, refined summary).
+    """
+    meeting = meetings_db.get(meeting_id)
+    if not meeting:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Meeting '{meeting_id}' not found"
+        )
+
+    meeting.mom = updated_mom
+    return meeting
