@@ -16,6 +16,8 @@ Cadence AI is a local-first voice intelligence platform engineered to turn spoke
 
 Built on the concept of **"Everything worth remembering,"** Cadence provides an archive where team discussions, creative sessions, executive reviews, and spontaneous meetings are preserved as structured, searchable knowledge entries rather than lost in discarded audio logs.
 
+![Cadence AI Demo](docs/demo.gif)
+
 ---
 
 ## 📸 Screenshots
@@ -54,39 +56,18 @@ Built on the concept of **"Everything worth remembering,"** Cadence provides an 
 
 ## 🏗️ Architecture & Pipeline
 
-```
-  [Live Microphone Stream / Audio File Upload]
-                       │
-                       ▼
-          [Next.js 14 App Router (Port 3000)]
-                       │
-             (HTTP Multipart / REST API)
-                       ▼
-          [FastAPI Processing Server (Port 8000)]
-                       │
-                       ▼
-          [FFmpeg & Pydub Audio Normalization]
-              (16 kHz Mono 16-bit PCM WAV)
-                       │
-         ┌─────────────┴─────────────┐
-         ▼                           ▼
-  [Faster-Whisper STT]   [PyAnnote Community-1]
-  (Timestamped Tokens)    (Speaker Clustering)
-         │                           │
-         └─────────────┬─────────────┘
-                       ▼
-         [Temporal Alignment Engine]
-      (Speaker 0: "...", Speaker 1: "...")
-                       │
-                       ▼
-     [Groq Structured LLM Synthesis (Pydantic)]
-    (Executive Summary, Decisions, Action Items)
-                       │
-                       ▼
-     [SQLite Database Engine (cadence.db)]
-                       │
-                       ▼
-    [Cadence Archival Ledger & Listening Room]
+```mermaid
+flowchart TD
+    MIC["Microphone / Audio File Upload"] --> FE["Next.js 14 App Router (:3000)"]
+    FE -->|"Multipart / REST"| BE["FastAPI Server (:8000)"]
+    BE --> NORM["FFmpeg & Pydub (16 kHz Mono PCM WAV)"]
+    NORM --> STT["Faster-Whisper STT (Word Timestamps)"]
+    NORM --> DIA["PyAnnote Community-1 (Speaker Turns)"]
+    STT --> ALIGN["Temporal Overlap Alignment Engine"]
+    DIA --> ALIGN
+    ALIGN --> LLM["Groq LLM Synthesis (Pydantic Schemas)"]
+    LLM --> DB[("SQLite (cadence.db)")]
+    DB --> FE
 ```
 
 ### Core Technology Stack
